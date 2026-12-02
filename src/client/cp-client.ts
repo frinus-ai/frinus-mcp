@@ -64,6 +64,41 @@ export class CpClient implements CpClientInterface {
   }
 
   // =========================================================================
+  // Organization Members
+  // =========================================================================
+
+  /**
+   * Invite a member to the organization by e-mail. The Control Plane enforces
+   * that only an org owner may invite (403 otherwise) and rejects an attempt to
+   * invite an "owner" via API key. The response MAY carry a bearer token/url —
+   * callers MUST NOT surface those (AppSec veto); this client just relays the
+   * raw payload and the handler is responsible for stripping them.
+   */
+  async inviteMember(
+    orgId: string,
+    data: { email: string; role: string; universe_ids: string[] },
+  ): Promise<any> {
+    const response = await this.client.post(
+      `/api/v1/orgs/${orgId}/members/invite`,
+      data,
+    );
+    return response.data;
+  }
+
+  async listMembers(
+    orgId: string,
+    opts: { limit?: number; offset?: number } = {},
+  ): Promise<any> {
+    const response = await this.client.get(`/api/v1/orgs/${orgId}/members`, {
+      params: {
+        limit: opts.limit ?? 50,
+        offset: opts.offset ?? 0,
+      },
+    });
+    return response.data;
+  }
+
+  // =========================================================================
   // Platform Notifications (short timeout, best-effort)
   // =========================================================================
 

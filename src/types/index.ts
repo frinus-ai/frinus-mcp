@@ -104,6 +104,10 @@ export interface CpClientInterface {
   updateUniverse(orgId: string, universeId: string, data: { name?: string; description?: string }): Promise<any>;
   deleteUniverse(orgId: string, universeId: string): Promise<void>;
 
+  // Organization members
+  inviteMember(orgId: string, data: { email: string; role: string; universe_ids: string[] }): Promise<any>;
+  listMembers(orgId: string, opts?: { limit?: number; offset?: number }): Promise<any>;
+
   // Platform notifications (short-timeout, tolerant to failure)
   getNotificationInbox(opts?: {
     channel?: string; limit?: number; markDelivered?: boolean;

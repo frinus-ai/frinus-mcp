@@ -252,6 +252,15 @@ export function handleApiError(error: any): ToolResult | null {
   return null; // Not a known error, let it propagate
 }
 
+/** Human-readable invite validity from a seconds count ("12 horas", "7 dias"). */
+function formatExpiry(seconds: number | null): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return "indefinida";
+  const hours = Math.round(seconds / 3600);
+  if (hours < 24) return `${hours} hora${hours === 1 ? "" : "s"}`;
+  const days = Math.round(hours / 24);
+  return `${days} dia${days === 1 ? "" : "s"}`;
+}
+
 // ---------------------------------------------------------------------------
 // Auto-classification rendering helpers (human-in-the-loop)
 // ---------------------------------------------------------------------------
@@ -2194,6 +2203,208 @@ const handlers: Record<string, HandlerFn> = {
         text: `Universe deleted.\nID: ${args.universe_id}`,
       }],
     };
+  },
+
+  // ==========================================================================
+  // Organization Members
+  // ==========================================================================
+
+  async member_invite(args, { cpClient }) {
+    const orgId = getResolvedTenantOrgId();
+    if (!orgId) {
+      return {
+        content: [{ type: "text", text: "Erro: sem contexto de organização. A chave de API pode não estar vinculada a uma org." }],
+        isError: true,
+      };
+    }
+
+    const email = typeof args.email === "string" ? args.email.trim() : "";
+    if (!email) {
+      return {
+        content: [{ type: "text", text: "Erro: 'email' é obrigatório." }],
+        isError: true,
+      };
+    }
+
+    const role = typeof args.role === "string" ? args.role.trim() : "";
+    if (role !== "trainer" && role !== "consumer") {
+      return {
+        content: [{
+          type: "text",
+          text: "Erro: 'role' é obrigatório e deve ser 'trainer' ou 'consumer'. Convidar 'owner' pelo MCP não é permitido.",
+        }],
+        isError: true,
+      };
+    }
+
+    // Universe resolution. Priority: explicit universe_ids (advanced) over
+    // universe_names. Both are optional — with neither, the invite still goes
+    // out but the person starts with zero visible memories.
+    const rawIds = Array.isArray(args.universe_ids)
+      ? args.universe_ids.filter((x: unknown): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim())
+      : [];
+    const rawNames = Array.isArray(args.universe_names)
+      ? args.universe_names.filter((x: unknown): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim())
+      : [];
+
+    let idToName = new Map<string, string>();
+    let universeIds: string[] = [];
+    let grantedNames: string[] = [];
+
+    if (rawNames.length > 0 || rawIds.length > 0) {
+      const results = await cpClient.listUniverses(orgId);
+      const universes = Array.isArray(results) ? results : (results.universes || results.items || []);
+      idToName = new Map<string, string>(universes.map((u: any) => [String(u.id), String(u.name)]));
+      const nameToId = new Map<string, { id: string; name: string }>(
+        universes.map((u: any) => [String(u.name).trim().toLowerCase(), { id: String(u.id), name: String(u.name) }]),
+      );
+
+      if (rawIds.length > 0) {
+        universeIds = rawIds;
+        grantedNames = rawIds.map((id) => idToName.get(id) || id);
+      } else {
+        const notFound: string[] = [];
+        for (const n of rawNames) {
+          const match = nameToId.get(n.toLowerCase());
+          if (match) {
+            universeIds.push(match.id);
+            grantedNames.push(match.name);
+          } else {
+            notFound.push(n);
+          }
+        }
+        if (notFound.length > 0) {
+          const available = universes.map((u: any) => String(u.name)).sort();
+          return {
+            content: [{
+              type: "text",
+              text:
+                `Universo(s) não encontrado(s): ${notFound.join(", ")}.\n` +
+                `Universos disponíveis na org: ${available.length ? available.join(", ") : "(nenhum)"}.\n` +
+                "Nenhum convite foi enviado — corrija os nomes e tente de novo.",
+            }],
+            isError: true,
+          };
+        }
+      }
+    }
+
+    try {
+      const result = await cpClient.inviteMember(orgId, { email, role, universe_ids: universeIds });
+
+      // SECURITY (AppSec veto): the CP response MAY carry token/invite_url —
+      // bearer secrets that would leak into transcripts/memory. We read ONLY
+      // the non-sensitive fields and NEVER echo token/invite_url.
+      const emailSent = result?.email_sent === true;
+      const expiresSeconds = typeof result?.expires_in_seconds === "number" ? result.expires_in_seconds : null;
+
+      let outNames = grantedNames;
+      if (Array.isArray(result?.universe_ids) && result.universe_ids.length > 0 && idToName.size > 0) {
+        outNames = result.universe_ids.map((id: any) => idToName.get(String(id)) || String(id));
+      }
+
+      const lines: string[] = [];
+      lines.push("Convite registrado.");
+      lines.push(`E-mail: ${email}`);
+      lines.push(`Papel: ${role === "trainer" ? "trainer (ensina e lê memória)" : "consumer (apenas leitura)"}`);
+      lines.push(`Universos concedidos: ${outNames.length ? outNames.join(", ") : "nenhum"}`);
+      lines.push(`Validade: ${formatExpiry(expiresSeconds)}`);
+      lines.push(`E-mail enviado: ${emailSent ? "sim" : "não"}`);
+      if (!emailSent) {
+        lines.push("Como o e-mail não saiu, reenvie o convite pela tela de Membros no app.");
+      }
+      if (outNames.length === 0) {
+        lines.push("Atenção: sem universos, a pessoa verá zero memórias até receber acesso a pelo menos um universo.");
+      }
+      lines.push("O link/token de convite não é exibido aqui por segurança (é um segredo bearer).");
+
+      return { content: [{ type: "text", text: lines.join("\n") }] };
+    } catch (error: any) {
+      const status = error?.response?.status;
+      const detail = error?.response?.data?.detail;
+      if (status === 403) {
+        return {
+          content: [{
+            type: "text",
+            text: "Permissão negada (403): apenas um owner da organização pode convidar membros, e convidar 'owner' por chave de API não é permitido. Peça a um owner para enviar o convite ou use a tela de Membros no app.",
+          }],
+          isError: true,
+        };
+      }
+      if (status === 409) {
+        return {
+          content: [{ type: "text", text: `Essa pessoa já é membro da organização (409).${typeof detail === "string" ? " " + detail : ""}` }],
+          isError: true,
+        };
+      }
+      if (status === 422) {
+        const text = typeof detail === "string"
+          ? detail
+          : Array.isArray(detail)
+            ? detail.map((d: any) => {
+                const field = Array.isArray(d?.loc) ? d.loc.filter((p: any) => p !== "body").join(".") : null;
+                const msg = String(d?.msg ?? "valor inválido").replace(/^Value error,\s*/, "");
+                return field ? `${field}: ${msg}` : msg;
+              }).join("\n")
+            : "Dados inválidos.";
+        return {
+          content: [{ type: "text", text: `Convite rejeitado (422): dados inválidos (e-mail, papel ou universo). Nenhum convite foi enviado.\n${text}` }],
+          isError: true,
+        };
+      }
+      if (status === 429) {
+        return {
+          content: [{
+            type: "text",
+            text: `Limite de convites atingido (429): no máximo 3 convites por e-mail a cada 24h. Aguarde e tente novamente mais tarde.${typeof detail === "string" ? " " + detail : ""}`,
+          }],
+          isError: true,
+        };
+      }
+      const apiErr = handleApiError(error);
+      if (apiErr) return apiErr;
+      throw error;
+    }
+  },
+
+  async member_list(args, { cpClient }) {
+    const orgId = getResolvedTenantOrgId();
+    if (!orgId) {
+      return {
+        content: [{ type: "text", text: "Erro: sem contexto de organização. A chave de API pode não estar vinculada a uma org." }],
+        isError: true,
+      };
+    }
+
+    const limit = typeof args.limit === "number" ? args.limit : undefined;
+    const offset = typeof args.offset === "number" ? args.offset : undefined;
+
+    const [membersRes, universesRes] = await Promise.all([
+      cpClient.listMembers(orgId, { limit, offset }),
+      cpClient.listUniverses(orgId),
+    ]);
+
+    const members = Array.isArray(membersRes) ? membersRes : (membersRes.items || membersRes.members || []);
+    const total = typeof membersRes?.total === "number" ? membersRes.total : members.length;
+    const universes = Array.isArray(universesRes) ? universesRes : (universesRes.universes || universesRes.items || []);
+    const idToName = new Map<string, string>(universes.map((u: any) => [String(u.id), String(u.name)]));
+
+    if (!members.length) {
+      return { content: [{ type: "text", text: "Nenhum membro encontrado." }] };
+    }
+
+    let out = `Membros (${members.length} de ${total}):\n\n`;
+    members.forEach((m: any, i: number) => {
+      const name = m.name || "(sem nome)";
+      const email = m.email || "(sem e-mail)";
+      const uNames = Array.isArray(m.universe_ids)
+        ? m.universe_ids.map((id: any) => idToName.get(String(id)) || String(id))
+        : [];
+      out += `${i + 1}. ${name} <${email}>\n`;
+      out += `   Papel: ${m.role} | Status: ${m.status}\n`;
+      out += `   Universos: ${uNames.length ? uNames.join(", ") : "nenhum"}\n\n`;
+    });
+    return { content: [{ type: "text", text: out }] };
   },
 
   // ==========================================================================

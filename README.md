@@ -9,7 +9,7 @@ It does **not** run on its own. It stores nothing locally: every tool call is fo
 1. a **Frinus account** (free, no card), and
 2. a **Frinus API key** (`sk-frinus-...`).
 
-With those in place, the server exposes **93 tools** spanning cognitive memory, working memory, sessions, agents, the L0–L3 knowledge hierarchy, orchestration tasks, and training pipelines. It speaks stdio and works with any MCP-aware client.
+With those in place, the server exposes **95 tools** spanning cognitive memory, working memory, sessions, agents, the L0–L3 knowledge hierarchy, orchestration tasks, and training pipelines. It speaks stdio and works with any MCP-aware client.
 
 - **Version:** 3.10.2
 - **Tools:** 70 (see [Tools Reference](#tools-reference))
@@ -155,7 +155,7 @@ Detailed protocol scripts live in the agent's `CLAUDE.md`. Treat the table above
 
 ## Tools Reference
 
-93 tools grouped by domain. Every tool returns text content; payloads follow the MCP `Tool` spec. Full JSON schemas live in [`src/tools/definitions.ts`](src/tools/definitions.ts).
+95 tools grouped by domain. Every tool returns text content; payloads follow the MCP `Tool` spec. Full JSON schemas live in [`src/tools/definitions.ts`](src/tools/definitions.ts).
 
 ### Memory (7)
 
@@ -263,6 +263,15 @@ Universe = tenant-scoped knowledge domain. Holds the L0–L3 hierarchy.
 | `universe_list` | List universes for the resolved org. |
 | `universe_update` | Patch a universe (name, description). |
 | `universe_hierarchy` | Walk the full L0 → L3 tree for a universe with status icons. |
+
+### Organization Members (2)
+
+Owner-only org membership. The org is auto-resolved from your API key.
+
+| Tool | Description |
+|------|-------------|
+| `member_invite` | Invite a person by e-mail (role `trainer`\|`consumer`, required). Grant universes by name (or advanced UUIDs). Never returns the invite token/url — reports only whether the e-mail was sent. |
+| `member_list` | List members with name, e-mail, role, status and universes (by name). |
 
 ### Knowledge Hierarchy L0–L3 (16)
 
@@ -470,7 +479,7 @@ mcp/
       cp-client.ts                 HTTP client for Control Plane
       agent-client.ts              HTTP client for Agent Service
     tools/
-      definitions.ts               Tool schemas (93 tools)
+      definitions.ts               Tool schemas (95 tools)
       handlers.ts                  Tool handlers (70 handlers)
     capture/
       interaction-capture.ts       Auto stream capture for every tool call

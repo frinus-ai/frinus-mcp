@@ -3,6 +3,30 @@
 All notable changes to the Frinus MCP server. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.11.0] - 2026-12-02
+
+### Added
+- **Organization members over MCP (owner-only).** Two new tools bring org
+  membership into the MCP surface (now **95 tools**):
+  - `member_invite` — invite a person by e-mail. `role` is required
+    (`trainer` | `consumer`; inviting an `owner` via MCP is forbidden, and the
+    Control Plane blocks it too). Grant universes by NAME via `universe_names`
+    (resolved case-insensitively against the org's universes, with unknown
+    names rejected and the available list shown) or, for advanced callers, by
+    raw `universe_ids`. With no universe the invite still goes out but warns the
+    person will see zero memories until granted access. The org is always
+    resolved from the API key, never a parameter.
+  - `member_list` — list members (name, e-mail, role, status, universes by
+    name) with `limit`/`offset`.
+  - **Security (AppSec veto):** `member_invite` NEVER returns the invitation
+    token or link — they are bearer secrets that would leak into transcripts and
+    memory. It reports only whether the e-mail was sent; if not, it points to the
+    Members screen to resend. Even if the Control Plane includes token/url in its
+    response, the handler strips them.
+  - Each Control Plane error is mapped to a clear PT-BR message: 403
+    (non-owner / owner via API key), 409 (already a member), 422 (invalid
+    universe), 429 (invite rate limit, 3/24h).
+
 ## [3.10.1] - 2026-11-04
 
 ### Fixed

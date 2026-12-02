@@ -1144,6 +1144,71 @@ The org_id is auto-resolved from your API key.`,
     },
   },
   // ==========================================================================
+  // Organization Members (2)
+  // ==========================================================================
+  {
+    name: "member_invite",
+    description: `Invite a person to the organization by e-mail (owner only).
+
+The org is auto-resolved from your API key — you never pass it. Only an org
+owner may invite; if your key is not an owner's the Control Plane returns a
+clear "permission denied" and nothing is created.
+
+Grant universe access by NAME via 'universe_names' (resolved case-insensitively
+against the org's universes); unknown names are rejected with the list of what
+is available. Advanced callers may pass raw 'universe_ids' (UUIDs) instead. If
+you grant NO universe, the invite still goes out, but the person will see zero
+memories until someone grants them universe access.
+
+For security the invitation link and token are NEVER returned by this tool
+(they are bearer secrets). The Control Plane e-mails the link to the invitee;
+this tool reports only whether that e-mail was sent. If it was not, resend the
+invite from the Members screen in the web app.`,
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        email: {
+          type: "string",
+          description: "E-mail address of the person to invite. Any domain is allowed.",
+        },
+        role: {
+          type: "string",
+          enum: ["trainer", "consumer"],
+          description:
+            "Role to assign on accept. 'trainer' can teach/read memory; 'consumer' can only read. Inviting an 'owner' via the MCP is not allowed.",
+        },
+        universe_names: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Universe names to grant access to (case-insensitive, trimmed). Resolved against the org's universes; unknown names are rejected. Omit to grant no universe (person sees zero memories until granted).",
+        },
+        universe_ids: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Advanced alternative to universe_names: explicit universe UUIDs. Use when you already hold the IDs. If both are given, universe_ids wins.",
+        },
+      },
+      required: ["email", "role"],
+    },
+  },
+  {
+    name: "member_list",
+    description: `List the members of the organization.
+
+The org is auto-resolved from your API key (owner only). Returns each member's
+name, e-mail, role, status and the universes they can access, BY NAME.`,
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        limit: { type: "number", description: "Max members to return (default 50)." },
+        offset: { type: "number", description: "Offset for pagination (default 0)." },
+      },
+      required: [],
+    },
+  },
+  // ==========================================================================
   // Knowledge Graph - Concepts (4)
   // ==========================================================================
   {
