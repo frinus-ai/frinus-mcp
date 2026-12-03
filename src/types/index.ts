@@ -52,7 +52,7 @@ export interface AgentClientInterface {
     forbidden_topics?: string[]; language?: string; specialization?: string;
   }): Promise<any>;
   deleteAgent(agentId: string): Promise<any>;
-  bootstrapAgent(agentId: string): Promise<any>;
+  bootstrapAgent(agentId: string, opts?: { task_id?: string; mode?: string }): Promise<any>;
   invokeAgent(data: {
     agent_id?: string; agent_name?: string; message: string;
     task_id?: string; context?: Record<string, unknown>; timeout_seconds?: number;
@@ -369,6 +369,7 @@ export interface MemoryClientInterface {
   createTask(data: {
     title: string; description?: string; assigned_agent_id?: string;
     parent_task_id?: string; priority?: number; input_data?: Record<string, unknown>;
+    universe_id?: string; metadata?: Record<string, unknown>;
   }): Promise<any>;
   getTask(taskId: string): Promise<any>;
   listTasks(data?: {
