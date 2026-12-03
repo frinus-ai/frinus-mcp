@@ -2944,15 +2944,25 @@ const handlers: Record<string, HandlerFn> = {
       status: args.status as string | undefined,
       assigned_agent_id: args.assigned_agent_id as string | undefined,
       parent_task_id: args.parent_task_id as string | undefined,
+      kind: args.kind as string | undefined,
+      slug: args.slug as string | undefined,
+      root_only: args.root_only as boolean | undefined,
       limit: args.limit as number | undefined,
     });
     const tasks = result.tasks || [];
     if (tasks.length === 0) {
       return { content: [{ type: "text", text: "No tasks found." }] };
     }
-    const lines = tasks.map((t: any) =>
-      `[${t.status}] ${t.title} (${t.id}) priority=${t.priority}${t.assigned_agent_id ? ` → agent:${t.assigned_agent_id}` : ""}`
-    );
+    const lines = tasks.map((t: any) => {
+      const inp = (t.input_data || {}) as Record<string, unknown>;
+      // Surface the Modo Projeto marker so a project is identifiable in the list
+      // without opening each task (kind/slug live in input_data, not a column).
+      const marker = inp.kind
+        ? ` [${inp.kind}${inp.slug ? `:${inp.slug}` : ""}]`
+        : "";
+      const uni = t.universe_id ? ` universe:${t.universe_id}` : "";
+      return `[${t.status}] ${t.title}${marker} (${t.id}) priority=${t.priority}${uni}${t.assigned_agent_id ? ` → agent:${t.assigned_agent_id}` : ""}`;
+    });
     return {
       content: [{ type: "text", text: `${result.total} tasks:\n${lines.join("\n")}` }],
     };
