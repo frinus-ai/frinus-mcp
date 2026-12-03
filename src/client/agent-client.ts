@@ -67,8 +67,22 @@ export class AgentClient implements AgentClientInterface {
     return response.data;
   }
 
-  async bootstrapAgent(agentId: string): Promise<any> {
-    const response = await this.client.post(`/api/v1/agents/${agentId}/bootstrap`);
+  async bootstrapAgent(
+    agentId: string,
+    opts?: { task_id?: string; mode?: string },
+  ): Promise<any> {
+    // The Agent Service reads `mode` and `task_id` as QUERY params on the
+    // bootstrap route (FastAPI scalar args, not a request body). Send them as
+    // query params so a newer service renders the reduced ("worker") bootstrap
+    // and auto-creates the task when task_id is absent; an older service simply
+    // ignores unknown query params, so this stays backward compatible.
+    const params: Record<string, string> = {};
+    if (opts?.task_id) params.task_id = opts.task_id;
+    if (opts?.mode) params.mode = opts.mode;
+    const response =
+      Object.keys(params).length > 0
+        ? await this.client.post(`/api/v1/agents/${agentId}/bootstrap`, null, { params })
+        : await this.client.post(`/api/v1/agents/${agentId}/bootstrap`);
     return response.data;
   }
 

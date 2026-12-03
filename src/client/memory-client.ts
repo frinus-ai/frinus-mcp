@@ -679,6 +679,8 @@ export class MemoryClient implements MemoryClientInterface {
     parent_task_id?: string;
     priority?: number;
     input_data?: Record<string, unknown>;
+    universe_id?: string;
+    metadata?: Record<string, unknown>;
   }) {
     const response = await this.client.post("/tasks", data);
     return response.data;

@@ -1059,11 +1059,15 @@ Efeitos colaterais: inicia a sessão de memória (session_id devolvido no contra
 
 Retorna identity, system_prompt, runtime (working_memory, recent_memories, skills, delegate_digest), config (reorient_every_n, reorient_on_context_pct, max_memories) e persona_version.
 
-O roster de especialistas NÃO vem no bootstrap — apenas um resumo (quantos e em quais universos). Use \`agent_list\` no momento da delegação para obter nomes e IDs.`,
+O roster de especialistas NÃO vem no bootstrap — apenas um resumo (quantos e em quais universos). Use \`agent_list\` no momento da delegação para obter nomes e IDs.
+
+mode="worker": bootstrap REDUZIDO para um ajudante delegado (ex.: frinus-specialist executando um card). Numa só chamada devolve um contrato curto (org, usuário, universo da tarefa, papel, formato do retorno) + o brief da tarefa — SEM system prompt longo, catálogo de ferramentas, memórias recentes nem skills. Passe o \`task_id\` do card; se faltar, o backend cria a tarefa e devolve o id. Objetivo: gastar o mínimo de tokens no ajudante.`,
     inputSchema: {
       type: "object" as const,
       properties: {
         agent_id: { type: "string", description: "UUID of the agent to bootstrap (required)" },
+        task_id: { type: "string", description: "UUID da tarefa/card que o agente vai executar (modo worker). Se ausente no modo worker, o backend cria a tarefa e devolve o id." },
+        mode: { type: "string", enum: ["full", "worker"], description: "'full' (padrão): bootstrap completo. 'worker': bootstrap reduzido e token-mínimo para um ajudante delegado." },
       },
       required: ["agent_id"],
     },
@@ -1637,10 +1641,15 @@ Use this for programmatic agent orchestration when you need a specialist's outpu
   // -------------------------------------------------------------------------
   {
     name: "task_create",
-    description: `Create a tracked task for delegated work.
+    description: `Create a tracked task for delegated work. Toda delegação tem uma tarefa.
 
-Use this when assigning work to another agent or breaking down complex operations
-into subtasks. Returns the task ID for tracking progress.`,
+Convenção do Modo Projeto (nativo):
+- O card de trabalho vai em input_data: \`brief\` (brief autocontido do que fazer), \`papel\` (executor | executor-critico | revisor | revisor-critico | testador) e, opcional, \`external_ref\` (referência externa, ex.: chave do Jira "LEG-60"). O prompt do ajudante fica só com AGENT_ID + TASK_ID; o brief é lido da tarefa.
+- A tarefa-mãe do projeto usa \`universe_id\` para ancorar o projeto num universo (assim outros membros veem e retomam). Subtarefas (cards e execuções) usam \`parent_task_id\`.
+- O ciclo de status é \`running\` → \`completed\` | \`failed\`; o retorno vai em output_data (ver task_update).
+- Pendência que sobrar vira SUBTAREFA (novo task_create com parent_task_id).
+
+Retorna o task ID para acompanhamento.`,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1666,7 +1675,15 @@ into subtasks. Returns the task ID for tracking progress.`,
         },
         input_data: {
           type: "object",
-          description: "Input data/context for the task",
+          description: "Dados/contexto do card. Convenção: brief (brief autocontido), papel (executor|executor-critico|revisor|revisor-critico|testador), external_ref (opcional, ex.: chave do Jira).",
+        },
+        universe_id: {
+          type: "string",
+          description: "UUID do universo ao qual a tarefa pertence (ancora a tarefa-mãe do projeto num universo para que outros membros a vejam e retomem).",
+        },
+        metadata: {
+          type: "object",
+          description: "Metadados adicionais da tarefa (livre).",
         },
       },
       required: ["title"],
@@ -1676,7 +1693,8 @@ into subtasks. Returns the task ID for tracking progress.`,
     name: "task_get",
     description: `Get details of a specific task by ID.
 
-Returns full task information including status, output, timestamps, and metadata.`,
+Returns full task information including status, output, timestamps, and metadata.
+Leia a tarefa ANTES de começar: o card (brief, papel, external_ref) está em input_data e o retorno esperado em output_data (ver task_update). É assim que um ajudante delegado descobre o que fazer a partir apenas do TASK_ID.`,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1693,7 +1711,7 @@ Returns full task information including status, output, timestamps, and metadata
     description: `List tasks with optional filters.
 
 Can filter by status, assigned agent, or parent task. Returns paginated results
-ordered by creation date (newest first).`,
+ordered by creation date (newest first). Use parent_task_id para ver os cards de um projeto (subtarefas da tarefa-mãe) ou as execuções de um card.`,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1722,8 +1740,12 @@ ordered by creation date (newest first).`,
     name: "task_update",
     description: `Update a task's status, output, or error message.
 
-Use this to report progress (status='running'), submit results (status='completed'
-with output_data), or report failures (status='failed' with error_message).`,
+Ciclo de status: ao começar, \`running\`; ao terminar, \`completed\` (ou \`failed\` com error_message). Reporte o resultado em output_data com estas seções:
+- STATUS: ok | parcial | falhou
+- RESUMO: o que foi feito (curto)
+- ARQUIVOS: caminhos absolutos alterados/criados
+- VERIFICAÇÃO: testes/lint/build que rodou e o resultado
+- PENDÊNCIAS: o que ficou faltando — cada pendência deve virar uma SUBTAREFA (task_create com parent_task_id)`,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1734,11 +1756,11 @@ with output_data), or report failures (status='failed' with error_message).`,
         status: {
           type: "string",
           enum: ["pending", "assigned", "running", "completed", "failed", "cancelled"],
-          description: "New status for the task",
+          description: "New status for the task (running ao começar; completed|failed ao terminar)",
         },
         output_data: {
           type: "object",
-          description: "Output/result data from task execution",
+          description: "Resultado da execução. Seções: STATUS, RESUMO, ARQUIVOS, VERIFICAÇÃO, PENDÊNCIAS.",
         },
         error_message: {
           type: "string",
