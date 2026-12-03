@@ -3,6 +3,31 @@
 All notable changes to the Frinus MCP server. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.13.0] - 2026-12-03
+
+### Added
+- **Modo Projeto: filtros de projeto no `task_list`.** Novos parâmetros
+  `kind`, `slug` e `root_only` repassados ao Memory Engine, que casa `kind`/`slug`
+  contra o JSONB `input_data`. Agora a tarefa-mãe de um projeto se acha em uma
+  chamada — `task_list(status="running", kind="projeto", slug="<nome>",
+  root_only=true)` — em vez de listar tudo e abrir tarefa por tarefa (a SC
+  rotineiramente tem dezenas de tarefas em andamento). A listagem passou a
+  mostrar o marcador `[kind:slug]` e o `universe` de cada tarefa.
+
+### Fixed
+- Guia da beta SC e skills `projeto`/`checkpoint`/`retomar` ajustados: a
+  tarefa-mãe grava o `universe_id` no campo de topo (não em `input_data`), de
+  modo que outros membros do universo vejam e retomem o projeto.
+
+## [3.12.0] - 2026-12-03
+
+### Added
+- **Modo Projeto nativo (bootstrap worker + convenção `task_*`).**
+  `agent_bootstrap` aceita `task_id` e `mode="worker"` (contrato curto por
+  tarefa); `task_create` aceita `universe_id` e `metadata` (antes descartados),
+  ancorando a tarefa-mãe do projeto num universo. Descrições de `task_*`
+  reforçadas e fix do `id` indefinido no reorient.
+
 ## [3.11.0] - 2026-12-02
 
 ### Added

@@ -695,12 +695,18 @@ export class MemoryClient implements MemoryClientInterface {
     status?: string;
     assigned_agent_id?: string;
     parent_task_id?: string;
+    kind?: string;
+    slug?: string;
+    root_only?: boolean;
     limit?: number;
   }) {
     const params = new URLSearchParams();
     if (data?.status) params.append("status", data.status);
     if (data?.assigned_agent_id) params.append("assigned_agent_id", data.assigned_agent_id);
     if (data?.parent_task_id) params.append("parent_task_id", data.parent_task_id);
+    if (data?.kind) params.append("kind", data.kind);
+    if (data?.slug) params.append("slug", data.slug);
+    if (data?.root_only) params.append("root_only", "true");
     if (data?.limit) params.append("limit", data.limit.toString());
     const qs = params.toString();
     const response = await this.client.get(`/tasks${qs ? `?${qs}` : ""}`);

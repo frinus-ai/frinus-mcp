@@ -1711,7 +1711,9 @@ Leia a tarefa ANTES de começar: o card (brief, papel, external_ref) está em in
     description: `List tasks with optional filters.
 
 Can filter by status, assigned agent, or parent task. Returns paginated results
-ordered by creation date (newest first). Use parent_task_id para ver os cards de um projeto (subtarefas da tarefa-mãe) ou as execuções de um card.`,
+ordered by creation date (newest first). Use parent_task_id para ver os cards de um projeto (subtarefas da tarefa-mãe) ou as execuções de um card.
+
+Modo Projeto: para achar a tarefa-mãe de um projeto sem abrir tarefa por tarefa, filtre por \`kind="projeto"\` (e \`slug="<nome>"\` para um projeto específico). \`root_only=true\` lista só as tarefas-mãe (sem parent). A listagem já mostra [kind:slug] quando a tarefa os tem em input_data.`,
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -1727,6 +1729,18 @@ ordered by creation date (newest first). Use parent_task_id para ver os cards de
         parent_task_id: {
           type: "string",
           description: "Filter by parent task UUID (get subtasks)",
+        },
+        kind: {
+          type: "string",
+          description: 'Filtra por input_data.kind (ex.: "projeto" para as tarefas-mãe do Modo Projeto).',
+        },
+        slug: {
+          type: "string",
+          description: "Filtra por input_data.slug (o slug do projeto, ex.: contabil-new).",
+        },
+        root_only: {
+          type: "boolean",
+          description: "Só tarefas-mãe (sem parent_task_id). Use com kind=projeto para listar os projetos abertos.",
         },
         limit: {
           type: "integer",
