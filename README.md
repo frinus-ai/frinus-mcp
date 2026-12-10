@@ -9,10 +9,10 @@ It does **not** run on its own. It stores nothing locally: every tool call is fo
 1. a **Frinus account** (free, no card), and
 2. a **Frinus API key** (`sk-frinus-...`).
 
-With those in place, the server exposes **95 tools** spanning cognitive memory, working memory, sessions, agents, the L0–L3 knowledge hierarchy, orchestration tasks, and training pipelines. It speaks stdio and works with any MCP-aware client.
+With those in place, the server exposes **97 tools** spanning cognitive memory, working memory, sessions, agents, the L0–L3 knowledge hierarchy, orchestration tasks, and training pipelines. It speaks stdio and works with any MCP-aware client.
 
-- **Version:** 3.13.0
-- **Tools:** 95 (see [Tools Reference](#tools-reference))
+- **Version:** 3.15.0
+- **Tools:** 97 (see [Tools Reference](#tools-reference))
 - **Platform:** https://frinus.rdxsec.com.br (hosted SaaS — the backend this server talks to)
 - **npm package:** [`frinus-mcp`](https://www.npmjs.com/package/frinus-mcp)
 
@@ -136,6 +136,7 @@ In normal use you set **only** `FRINUS_API_KEY`. The service URLs already point 
 | `FRINUS_CP_URL` | `https://frinus-api.rdxsec.com.br` | Control Plane base URL (account, orgs, API keys, billing) |
 | `AGENT_SERVICE_URL` | `https://frinus-agents.rdxsec.com.br` | Agent Service base URL (agents, invocation, skills) |
 | `FRINUS_MEMORY_API_KEY` | — | Legacy fallback for `FRINUS_API_KEY` |
+| `FRINUS_MCP_CODE_MODE` | off | **Code Mode híbrido (beta, opt-in):** `FRINUS_MCP_CODE_MODE=hybrid`; requer Node 22+ (em Node <22 fica desligado). Lookups simples continuam diretos; varreduras e agregações rodam num único `frinus_execute` em sandbox. |
 
 On startup the server validates the API key against the platform and resolves your organisation + logged-in user. If validation fails it aborts with `[FATAL]` so the client surfaces the error — re-check the key from Settings → API Keys.
 

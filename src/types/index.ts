@@ -379,7 +379,7 @@ export interface MemoryClientInterface {
   listTasks(data?: {
     status?: string; assigned_agent_id?: string;
     parent_task_id?: string; kind?: string; slug?: string;
-    root_only?: boolean; limit?: number;
+    root_only?: boolean; limit?: number; offset?: number;
   }): Promise<any>;
   updateTask(taskId: string, data: {
     status?: string; output_data?: Record<string, unknown>;

@@ -35,6 +35,10 @@ import { getResolvedClient, setResolvedClient } from "./client/client-info.js";
 import { InteractionCapture } from "./capture/interaction-capture.js";
 import { TOOLS } from "./tools/definitions.js";
 import { dispatchTool } from "./tools/handlers.js";
+import { codeModeKind, codeModeTools } from "./codemode/tools.js";
+import { DATA_TOOLS } from "./codemode/data.js";
+import { searchCatalog } from "./codemode/catalog.js";
+import { executeCode } from "./codemode/executor.js";
 import { getSessionId, noteToolCall, reorientBanner, setSessionId } from "./tools/boot-state.js";
 import { MCP_VERSION } from "./version.js";
 
@@ -191,16 +195,31 @@ async function main() {
   });
 
   // List tools handler (all tools always visible; backend enforces auth)
+  // Code Mode (opt-in, FRINUS_MCP_CODE_MODE=1): expose frinus_search + frinus_execute
+  // instead of every tool, so the model writes code that chains calls and only the
+  // final value enters the context window. agent_bootstrap/agent_reorient stay direct.
+  // FRINUS_MCP_CODE_MODE=hybrid: simple lookups stay as direct tools, batch work
+  // goes through frinus_execute (with frinus.data.* structured results).
+  const CODE_KIND = codeModeKind();
+  const CODE_MODE = CODE_KIND !== "off";
+  const KNOWN_TOOLS = new Set(TOOLS.map((t) => t.name));
+  if (CODE_MODE) console.error(`[CodeMode] enabled (${CODE_KIND}): frinus_search + frinus_execute`);
+  // FRINUS_MCP_NO_CAPTURE=1: do not write tool calls/results into the tenant stream
+  // (benchmarks and read-only evaluations must leave the tenant untouched).
+  const NO_CAPTURE = ["1", "true"].includes(String(process.env.FRINUS_MCP_NO_CAPTURE || "").toLowerCase());
+  // FRINUS_MCP_CODE_MODE_ALLOW=a,b,c: restrict what frinus_execute may call.
+  const CODE_ALLOW = String(process.env.FRINUS_MCP_CODE_MODE_ALLOW || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const CALLABLE_TOOLS = CODE_ALLOW.length ? new Set(CODE_ALLOW.filter((t) => KNOWN_TOOLS.has(t))) : KNOWN_TOOLS;
+
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: TOOLS,
+    tools: CODE_MODE ? codeModeTools(TOOLS, CODE_KIND) : TOOLS,
   }));
 
   // Call tool handler (with automatic interaction capture)
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
 
-    // Execute the tool via the dispatch map
-    const toolResult = await dispatchTool(name, args as Record<string, unknown>, {
+    const deps = {
       memoryClient,
       agentClient,
       cpClient,
@@ -208,11 +227,45 @@ async function main() {
       resolvedUserEmail: getResolvedUserEmail(),
       resolvedUserId: getResolvedUserId(),
       cpUrl: CP_URL,
-    });
+    };
+    // Each inner call of frinus_execute goes through the same dispatcher, capture
+    // and reorient counter as a direct call.
+    const runInner = async (innerName: string, innerArgs: Record<string, unknown>) => {
+      const r = await dispatchTool(innerName, innerArgs, deps);
+      if (!NO_CAPTURE) {
+        try { capture.captureToolCall(innerName, innerArgs, r); } catch { /* best effort */ }
+      }
+      try { noteToolCall(innerName, innerArgs); } catch { /* best effort */ }
+      return r;
+    };
+
+    let toolResult;
+    if (CODE_MODE && name === "frinus_search") {
+      const a = args as Record<string, unknown>;
+      toolResult = {
+        content: [{ type: "text", text: searchCatalog(TOOLS, String(a.query || ""), Number(a.limit) || 8, a.detailed === true) }],
+      };
+    } else if (CODE_MODE && name === "frinus_execute") {
+      const a = args as Record<string, unknown>;
+      const { result, stats } = await executeCode(String(a.code || ""), {
+        timeoutMs: Number(a.timeout_ms) || undefined,
+        callTool: runInner,
+        callData: async (innerName, innerArgs) => {
+          try { noteToolCall(innerName, innerArgs); } catch { /* best effort */ }
+          return DATA_TOOLS[innerName].run(innerArgs as Record<string, any>, deps);
+        },
+        knownTools: CALLABLE_TOOLS,
+      });
+      console.error(`[CodeMode] ${stats.calls.length} calls in ${stats.ms}ms, output ${stats.outputChars} chars`);
+      toolResult = result;
+    } else {
+      // Execute the tool via the dispatch map
+      toolResult = await dispatchTool(name, args as Record<string, unknown>, deps);
+    }
 
     // Fire-and-forget: capture the tool call interaction to the memory stream
     try {
-      capture.captureToolCall(name, args as Record<string, unknown>, toolResult);
+      if (!NO_CAPTURE) capture.captureToolCall(name, args as Record<string, unknown>, toolResult);
     } catch (err: any) {
       console.error('[MCP] Capture failed:', err.message);
     }

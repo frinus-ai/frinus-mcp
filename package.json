@@ -1,6 +1,6 @@
 {
   "name": "frinus-mcp",
-  "version": "3.14.0",
+  "version": "3.15.0",
   "description": "Frinus - MCP Server for Cognitive Memory (φρήν + νοῦς). Long-term memory, sessions, agents and knowledge for Claude and any MCP client.",
   "type": "module",
   "main": "dist/index.js",
@@ -16,7 +16,7 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && cp src/codemode/sandbox-child.cjs dist/codemode/",
     "test": "node --import tsx --test tests/*.test.ts",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",

@@ -3,6 +3,23 @@
 All notable changes to the Frinus MCP server. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.15.0] - 2026-12-10
+
+### Added
+- **Code Mode híbrido (beta, opt-in):** `FRINUS_MCP_CODE_MODE=hybrid`; requer
+  Node 22+. Lookups simples (1-3 chamadas) seguem como tools diretas; varreduras
+  e agregações vão para `frinus_execute`, que roda JavaScript num sandbox
+  `node --permission` sem env e com `frinus.data.*` (JSON bruto). `frinus_search`
+  descobre as assinaturas. Sem a variável, nada muda.
+- Cliente do Memory Engine passa `offset` no `listTasks` (paginação usada por `frinus.data.task_list`).
+
+### Safety
+- Em Node <22 o Code Mode se desliga sozinho (aviso no stderr) e o MCP segue no
+  modo tradicional.
+- Travas de carga: no máximo 4 chamadas `frinus.*` simultâneas por execução;
+  `frinus.data.task_list({all:true})` para em 3000 tarefas, com pausa de 150 ms
+  entre páginas.
+
 ## [3.14.0] - 2026-12-10
 
 ### Added

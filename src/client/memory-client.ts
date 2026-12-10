@@ -699,6 +699,7 @@ export class MemoryClient implements MemoryClientInterface {
     slug?: string;
     root_only?: boolean;
     limit?: number;
+    offset?: number;
   }) {
     const params = new URLSearchParams();
     if (data?.status) params.append("status", data.status);
@@ -708,6 +709,7 @@ export class MemoryClient implements MemoryClientInterface {
     if (data?.slug) params.append("slug", data.slug);
     if (data?.root_only) params.append("root_only", "true");
     if (data?.limit) params.append("limit", data.limit.toString());
+    if (data?.offset) params.append("offset", data.offset.toString());
     const qs = params.toString();
     const response = await this.client.get(`/tasks${qs ? `?${qs}` : ""}`);
     return response.data;
