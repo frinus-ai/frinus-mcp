@@ -3062,6 +3062,70 @@ const handlers: Record<string, HandlerFn> = {
     return { content: [{ type: "text", text: `✓ Skill importada: ${s.name} (\`${s.slug}\`) id=${s.id}` }] };
   },
 
+  async skill_template_list(args, { cpClient, memoryClient }) {
+    const res = await cpClient.listSkillTemplates({ category: args.category as string | undefined });
+    let items: any[] = Array.isArray(res?.items) ? res.items : [];
+    const q = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
+    if (q) {
+      items = items.filter((t) =>
+        [t.slug, t.name, t.description].some((v) => typeof v === "string" && v.toLowerCase().includes(q)),
+      );
+    }
+    // Mark what the org already has, so the agent doesn't try to reinstall.
+    const installed = new Set<string>();
+    try {
+      const bank = await memoryClient.listSkills();
+      const list = bank?.skills || bank;
+      if (Array.isArray(list)) for (const s of list) if (s?.slug) installed.add(s.slug);
+    } catch {
+      /* best-effort */
+    }
+    const lines = [`Found ${items.length} skill templates${q ? ` matching "${q}"` : ""}:\n`];
+    const byCat = new Map<string, any[]>();
+    for (const t of items) {
+      const c = t.category || "sem-categoria";
+      if (!byCat.has(c)) byCat.set(c, []);
+      byCat.get(c)!.push(t);
+    }
+    for (const [cat, list] of [...byCat.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      lines.push(`## ${cat}`);
+      for (const t of list) {
+        const tag = installed.has(t.slug) ? " ✓ instalada" : "";
+        const vis = t.is_public === false ? " (privado da org)" : "";
+        lines.push(`- **${t.name}** (\`${t.slug}\`)${vis}${tag}`);
+        if (t.description) lines.push(`  ${t.description}`);
+        lines.push(`  template_id: ${t.id}`);
+      }
+      lines.push("");
+    }
+    if (!items.length) lines.push("(nenhum template encontrado)");
+    else lines.push("Para usar: skill_template_install(template=\"<slug>\", assign_to_agent_id=\"<agente>\").");
+    return { content: [{ type: "text", text: lines.join("\n") }] };
+  },
+
+  async skill_template_install(args, { cpClient, memoryClient }) {
+    const ref = String(args.template || "").trim();
+    if (!ref) throw new Error("template é obrigatório (slug ou UUID)");
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref);
+    let templateId = ref;
+    if (!isUuid) {
+      const res = await cpClient.listSkillTemplates();
+      const hit = (res?.items || []).find((t: any) => t.slug === ref);
+      if (!hit) throw new Error(`Template '${ref}' não encontrado. Use skill_template_list para ver os slugs.`);
+      templateId = hit.id;
+    }
+    const inst = await cpClient.installSkillTemplate(templateId, args.slug as string | undefined);
+    const lines = [`✓ Template instalado na organização: \`${inst.slug}\` (skill_id=${inst.skill_id})`];
+    const agentId = args.assign_to_agent_id as string | undefined;
+    if (agentId) {
+      const a = await memoryClient.assignSkill(agentId, inst.skill_id, args.permission as string | undefined);
+      lines.push(`✓ Atribuída ao agente ${a.agent_id ?? agentId} (permission: ${a.permission ?? "execute"}). Carregue com skill_get("${inst.slug}").`);
+    } else {
+      lines.push("Ainda não está atribuída a nenhum agente: use skill_assign para aparecer no catálogo do bootstrap.");
+    }
+    return { content: [{ type: "text", text: lines.join("\n") }] };
+  },
+
   async skill_assign(args, { memoryClient }) {
     const result = await memoryClient.assignSkill(
       args.agent_id as string,

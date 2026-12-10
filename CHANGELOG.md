@@ -3,6 +3,19 @@
 All notable changes to the Frinus MCP server. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [3.14.0] - 2026-12-10
+
+### Added
+- **Catálogo de templates de skill no MCP.** `skill_template_list` lista o
+  marketplace (templates públicos + privados da org), agrupado por categoria,
+  com filtro `category`/`query` e marcando o que já está instalado.
+  `skill_template_install` instala um template por slug ou UUID e, com
+  `assign_to_agent_id`, já atribui ao agente na mesma chamada. Antes, o catálogo
+  só aparecia no painel `/skills`.
+
+### Fixed
+- `MCP_VERSION` em `src/version.ts` estava em 3.12.0 no pacote 3.13.0.
+
 ## [3.13.0] - 2026-12-03
 
 ### Added

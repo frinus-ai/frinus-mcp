@@ -123,6 +123,10 @@ export interface CpClientInterface {
   listCredentialShares(integrationRef: string): Promise<any>;
   shareCredential(integrationRef: string, userIdOrEmail: string): Promise<any>;
   revokeCredentialShare(integrationRef: string, granteeUserId: string): Promise<void>;
+
+  // Skill templates (marketplace)
+  listSkillTemplates(params?: { category?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number }>;
+  installSkillTemplate(templateId: string, slug?: string): Promise<{ skill_id: string; slug: string; template_id: string }>;
 }
 
 // ---------------------------------------------------------------------------

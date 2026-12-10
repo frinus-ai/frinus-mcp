@@ -1883,6 +1883,40 @@ Use when a procedure was validated and should become reusable by agents.`,
     },
   },
   {
+    name: "skill_template_list",
+    description: `List the skill TEMPLATE catalog (marketplace): public playbooks published
+by the platform plus the organization's private templates.
+
+Templates are NOT the org's skill bank (that is skill_list). To use one, install it
+with skill_template_install (copies it into the org) and assign it to an agent.
+Returns slug, name, category, description, id and whether it is already installed.`,
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        category: { type: "string", description: "Filter by category (e.g. 'conhecimento', 'sessao', 'video')" },
+        query: { type: "string", description: "Optional text filter on slug, name or description (case-insensitive)" },
+      },
+    },
+  },
+  {
+    name: "skill_template_install",
+    description: `Install a skill template into the organization's skill bank (owner/trainer)
+and, optionally, assign it to an agent in the same call.
+
+Without assigning, the skill exists in the org but does NOT appear in any agent's
+bootstrap catalog. Pass assign_to_agent_id (e.g. your own agent id) to make it usable now.`,
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        template: { type: "string", description: "Template slug (from skill_template_list) or UUID" },
+        slug: { type: "string", description: "Optional slug override if the org already has a skill with the same slug" },
+        assign_to_agent_id: { type: "string", description: "Optional agent UUID to assign the installed skill to" },
+        permission: { type: "string", enum: ["execute", "manage"], description: "Permission when assigning (default: execute)" },
+      },
+      required: ["template"],
+    },
+  },
+  {
     name: "skill_assign",
     description: `Assign a skill to an agent.
 

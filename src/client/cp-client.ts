@@ -190,4 +190,31 @@ export class CpClient implements CpClientInterface {
       `/api/v1/credentials/${integrationRef}/shares/${granteeUserId}`,
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // Skill templates (marketplace) — /api/v1/skill-templates
+  // ---------------------------------------------------------------------------
+
+  async listSkillTemplates(params: {
+    category?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<{ items: any[]; total: number }> {
+    const response = await this.client.get(`/api/v1/skill-templates`, {
+      params: { limit: params.limit ?? 200, offset: params.offset ?? 0, category: params.category },
+    });
+    return response.data;
+  }
+
+  async installSkillTemplate(templateId: string, slug?: string): Promise<{
+    skill_id: string;
+    slug: string;
+    template_id: string;
+  }> {
+    const response = await this.client.post(
+      `/api/v1/skill-templates/${templateId}/install`,
+      slug ? { slug } : {},
+    );
+    return response.data;
+  }
 }
